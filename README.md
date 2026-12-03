@@ -22,6 +22,52 @@ Open [Event Desk](http://localhost:4100). Sign in with the admin credentials fro
 
 For hot reload, keep the API running and run `npm run dev` in another terminal. Visit http://localhost:5173. Vite proxies API calls to port 4100. The Express production server serves the built frontend itself.
 
+## Deploy to Vercel
+
+The frontend and API deploy on the same Vercel domain. Vercel serves the Vite build from `client/dist` and routes `/api/*` to the Express serverless function in `api/[...path].js`. Local development and `npm start` continue to use the single Express server.
+
+### Vercel project settings
+
+Set the project root to the directory containing this `package.json` (`event-desk`) and use:
+
+| Setting | Value |
+| --- | --- |
+| Framework preset | Vite |
+| Install command | `npm ci` |
+| Build command | `npm run build` |
+| Output directory | `client/dist` |
+| Node.js version | 24.x |
+
+`vercel.json` contains the build/output settings, SPA fallback, serverless function configuration, and a once-per-minute mail-job schedule.
+`.vercelignore` excludes local `.env*` files from deployment uploads.
+
+### Environment variables
+
+Add these in Vercel Project Settings → Environment Variables. Use the same key names in Production (and Preview if previews need to use the API); never put credentials in source control.
+
+| Variable | Required | Value |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection URL. Prefer your provider's pooled/serverless connection URL and enable TLS as required by that provider. |
+| `PUBLIC_URL` | Yes | Canonical deployed origin, e.g. `https://your-project.vercel.app`, with no trailing slash. Use your production custom domain if configured. |
+| `APP_SECRET` | Yes | Random secret of at least 32 characters. |
+| `SMTP_HOST` | Yes | SMTP server hostname. |
+| `SMTP_PORT` | Yes | SMTP port, commonly `465` or `587`. |
+| `SMTP_SECURE` | Yes | `true` for implicit TLS (usually port 465); otherwise `false` (usually port 587 with STARTTLS). |
+| `SMTP_USER` | If required by SMTP | SMTP username; may be empty for unauthenticated local/test SMTP. |
+| `SMTP_PASSWORD` | If required by SMTP | SMTP password. |
+| `MAIL_FROM` | Yes | Sender address accepted by the SMTP provider. |
+| `CRON_SECRET` | Yes | Long, random secret used to authorize the scheduled mail worker. |
+| `ADMIN_EMAIL` | Setup only | Initial admin email for `npm run setup`; not needed for normal runtime. |
+| `ADMIN_PASSWORD` | Setup only | Initial admin password (at least 12 characters); not needed for normal runtime. |
+
+`VERCEL_URL` is supplied by Vercel and the app allows that exact deployment origin for API requests. `TRUST_PROXY_HOPS` is optional; the app trusts Vercel's single proxy hop automatically. `DEV_ORIGIN` is only needed for a separate local development origin.
+
+Before deploying, run `npm run setup` once against the target database with `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `APP_SECRET` set in a trusted environment. Setup creates the schema and initial admin; it does not replace the password for an existing email. Do not copy production credentials into committed files.
+
+Vercel functions are short-lived and do not run the local background mail loop. The configured cron endpoint processes queued pass emails one at a time; it requires `CRON_SECRET` and a Vercel plan that permits the configured schedule. Email verification codes are sent directly during the request as before.
+
+Uploads are stored in PostgreSQL, generated PDFs and exports are returned from memory, and PDF fonts are bundled with the serverless functions. The application does not depend on writable persistent local storage.
+
 ## Database Migration
 
 The application includes a database migration file (`server/db/migration.sql`) that adds support for event header and footer images. This migration is applied automatically when running `npm run setup`. The migration is idempotent and can be rerun safely on existing databases.
