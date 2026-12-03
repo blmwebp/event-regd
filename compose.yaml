@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: eventdesk
+      POSTGRES_PASSWORD: eventdesk_local
+      POSTGRES_DB: eventdesk
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["desk-data:/var/lib/postgresql/data"]
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+volumes:
+  desk-data: {}
