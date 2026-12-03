@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { get as httpGet } from "node:http";
 import net from "node:net";
 import EmbeddedPostgres from "embedded-postgres";
 import { SMTPServer } from "smtp-server";
@@ -69,7 +70,9 @@ test(
       DATABASE_URL:
         "postgres://postgres:test-only@127.0.0.1:" + port + "/postgres",
       PORT: http,
-      PUBLIC_URL: base,
+      HOST: "127.0.0.1",
+      PUBLIC_URL: "https://event.example.test",
+      TRUST_PROXY_HOPS: "1",
       SMTP_HOST: "127.0.0.1",
       SMTP_PORT: smtp.server.address().port,
       SMTP_USER: "",
@@ -106,6 +109,7 @@ test(
         headers: {
           ...(cookie ? { cookie } : {}),
           ...(body ? { "Content-Type": "application/json" } : {}),
+          "X-Forwarded-Proto": "https",
         },
         body: body ? JSON.stringify(body) : undefined,
       });
@@ -116,15 +120,27 @@ test(
       );
       return r;
     }
+    const page = await new Promise((resolve, reject) => {
+      const request = httpGet(base, { agent: false }, (response) => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => (body += chunk));
+        response.on("end", () =>
+          resolve({ status: response.statusCode, body }),
+        );
+      });
+      request.on("error", reject);
+    });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /id="root"/);
     async function login(email, password) {
-      return (
-        await request("/auth/login", {
-          method: "POST",
-          body: { email, password },
-        })
-      ).headers
-        .get("set-cookie")
-        .split(";")[0];
+      const response = await request("/auth/login", {
+        method: "POST",
+        body: { email, password },
+      });
+      const setCookie = response.headers.get("set-cookie");
+      assert.match(setCookie, /;\s*secure(?:;|$)/i);
+      return setCookie.split(";")[0];
     }
     const admin = await login(env.ADMIN_EMAIL, env.ADMIN_PASSWORD);
     const config = {

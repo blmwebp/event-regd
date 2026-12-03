@@ -1,10 +1,5 @@
 import pg from "pg";
-export const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-  ...(process.env.VERCEL
-    ? { max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 5000 }
-    : {}),
-});
+export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 pool.on("error", (error) =>
   console.error("Idle database connection closed:", error.message),
 );

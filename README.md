@@ -7,7 +7,7 @@ A multi-event registration and check-in application for React, Vite, Express and
 Use Node.js 24 LTS and npm. Docker Compose is optional and supplies a local PostgreSQL database and a Mailpit test inbox.
 
 1. Extract the archive and open a terminal inside `event-desk`.
-2. Copy `.env.example` to `.env`. Set `ADMIN_EMAIL`, a unique `ADMIN_PASSWORD` of at least 12 characters, and a random `APP_SECRET`. Generate a secret with `node -p "require('crypto').randomBytes(32).toString('hex')"`.
+2. Create `.env` in the project root and set the database, mail, `ADMIN_EMAIL`, a unique `ADMIN_PASSWORD` of at least 12 characters, and a random `APP_SECRET`. Do not commit `.env`. Generate a secret with `node -p "require('crypto').randomBytes(32).toString('hex')"`.
 3. Run the commands below. If using your own PostgreSQL and SMTP servers, skip the Docker command and set their connection details in `.env`. Create the target database before setup.
 
 ```sh
@@ -22,51 +22,114 @@ Open [Event Desk](http://localhost:4100). Sign in with the admin credentials fro
 
 For hot reload, keep the API running and run `npm run dev` in another terminal. Visit http://localhost:5173. Vite proxies API calls to port 4100. The Express production server serves the built frontend itself.
 
-## Deploy to Vercel
+## Deploy on a Linux VPS
 
-The frontend and API deploy on the same Vercel domain. Vercel serves the Vite build from `client/dist` and routes `/api/*` to the Express serverless function in `api/[...path].js`. Local development and `npm start` continue to use the single Express server.
+The Express process serves both the Vite production build and all `/api` routes from one port. It also runs the queued email worker and expiry cleanup. Use Node.js 24 LTS, PostgreSQL, Nginx and PM2. Keep PostgreSQL credentials and application secrets out of Git.
 
-### Vercel project settings
+### Configure and build
 
-Set the project root to the directory containing this `package.json` (`event-desk`) and use:
+Point your domain's DNS at the VPS and install Node.js 24 LTS and PostgreSQL. On Ubuntu/Debian, install Nginx and Certbot with:
 
-| Setting | Value |
-| --- | --- |
-| Framework preset | Vite |
-| Install command | `npm ci` |
-| Build command | `npm run build` |
-| Output directory | `client/dist` |
-| Node.js version | 24.x |
+```sh
+sudo apt update
+sudo apt install -y nginx certbot python3-certbot-nginx
+```
 
-`vercel.json` contains the build/output settings, SPA fallback, serverless function configuration, and a once-per-minute mail-job schedule.
-`.vercelignore` excludes local `.env*` files from deployment uploads.
+Then clone the project and create its environment file:
 
-### Environment variables
+```sh
+git clone <repository-url> event-desk
+cd event-desk
+npm ci
+nano .env
+chmod 600 .env
+```
 
-Add these in Vercel Project Settings → Environment Variables. Use the same key names in Production (and Preview if previews need to use the API); never put credentials in source control.
+Set these values in `.env` (replace the examples; do not commit this file):
 
-| Variable | Required | Value |
-| --- | --- | --- |
-| `DATABASE_URL` | Yes | PostgreSQL connection URL. Prefer your provider's pooled/serverless connection URL and enable TLS as required by that provider. |
-| `PUBLIC_URL` | Yes | Canonical deployed origin, e.g. `https://your-project.vercel.app`, with no trailing slash. Use your production custom domain if configured. |
-| `APP_SECRET` | Yes | Random secret of at least 32 characters. |
-| `SMTP_HOST` | Yes | SMTP server hostname. |
-| `SMTP_PORT` | Yes | SMTP port, commonly `465` or `587`. |
-| `SMTP_SECURE` | Yes | `true` for implicit TLS (usually port 465); otherwise `false` (usually port 587 with STARTTLS). |
-| `SMTP_USER` | If required by SMTP | SMTP username; may be empty for unauthenticated local/test SMTP. |
-| `SMTP_PASSWORD` | If required by SMTP | SMTP password. |
-| `MAIL_FROM` | Yes | Sender address accepted by the SMTP provider. |
-| `CRON_SECRET` | Yes | Long, random secret used to authorize the scheduled mail worker. |
-| `ADMIN_EMAIL` | Setup only | Initial admin email for `npm run setup`; not needed for normal runtime. |
-| `ADMIN_PASSWORD` | Setup only | Initial admin password (at least 12 characters); not needed for normal runtime. |
+```dotenv
+PORT=4100
+HOST=127.0.0.1
+PUBLIC_URL=https://event.example.com
+TRUST_PROXY_HOPS=1
+DATABASE_URL=postgresql://<user>:<password>@<database-host>:5432/<database>?sslmode=require
+APP_SECRET=<random-secret-at-least-32-characters>
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=<unique-password-at-least-12-characters>
+SMTP_HOST=<smtp-host>
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=<smtp-user>
+SMTP_PASSWORD=<smtp-password>
+MAIL_FROM="Event Desk <desk@example.com>"
+```
 
-`VERCEL_URL` is supplied by Vercel and the app allows that exact deployment origin for API requests. `TRUST_PROXY_HOPS` is optional; the app trusts Vercel's single proxy hop automatically. `DEV_ORIGIN` is only needed for a separate local development origin.
+Generate a secret with `openssl rand -hex 32`. Use the PostgreSQL TLS options required by your provider. Keep `ADMIN_PASSWORD` only as long as needed for initial setup; the running application does not use it.
 
-Before deploying, run `npm run setup` once against the target database with `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `APP_SECRET` set in a trusted environment. Setup creates the schema and initial admin; it does not replace the password for an existing email. Do not copy production credentials into committed files.
+For a new database, create the database and run setup once:
 
-Vercel functions are short-lived and do not run the local background mail loop. The configured cron endpoint processes queued pass emails one at a time; it requires `CRON_SECRET` and a Vercel plan that permits the configured schedule. Email verification codes are sent directly during the request as before.
+```sh
+npm run setup
+```
 
-Uploads are stored in PostgreSQL, generated PDFs and exports are returned from memory, and PDF fonts are bundled with the serverless functions. The application does not depend on writable persistent local storage.
+If deploying against an already initialized database, do not rerun setup unnecessarily. Setup does not reset existing records or change an existing admin password. Build and verify:
+
+```sh
+npm run build
+npm start
+```
+
+The frontend and API are available together at `http://127.0.0.1:4100`; stop the foreground process with Ctrl+C after the smoke test.
+
+### Run under PM2
+
+From the project directory:
+
+```sh
+sudo npm install --global pm2
+pm2 start npm --name event-desk -- start
+pm2 save
+pm2 startup
+```
+
+Run the command printed by `pm2 startup` to enable startup after a reboot. Manage the app with `pm2 status`, `pm2 logs event-desk`, and `pm2 restart event-desk`.
+
+### Configure Nginx and HTTPS
+
+Create `/etc/nginx/sites-available/event-desk` with your domain:
+
+```nginx
+server {
+    listen 80;
+    server_name event.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:4100;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Enable the site and obtain a TLS certificate:
+
+```sh
+sudo ln -s /etc/nginx/sites-available/event-desk /etc/nginx/sites-enabled/event-desk
+sudo nginx -t
+sudo systemctl reload nginx
+sudo certbot --nginx -d event.example.com
+```
+
+Keep `PUBLIC_URL` set to the HTTPS origin with no trailing slash and `TRUST_PROXY_HOPS=1`, then restart the app:
+
+```sh
+pm2 restart event-desk
+```
+
+The HTTPS `PUBLIC_URL` makes staff session cookies `Secure`; `TRUST_PROXY_HOPS=1` lets Express use the client protocol and IP forwarded by Nginx. Keep port 4100 private to the VPS and expose only Nginx's HTTP/HTTPS ports. The API, static files, image uploads, PDFs and email processing continue to run through the single Express process.
 
 ## Database Migration
 
