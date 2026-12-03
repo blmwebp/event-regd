@@ -114,7 +114,7 @@ export const labels = {
   country: "Country",
 };
 
-export function SearchableSelect({ label, options, value, onChange, placeholder, searchable = false }) {
+export function SearchableSelect({ label, options, value, onChange, placeholder, searchable = false, selectedText }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [highlighted, setHighlighted] = useState(-1);
@@ -188,7 +188,7 @@ export function SearchableSelect({ label, options, value, onChange, placeholder,
     <div className="field searchable-select" ref={containerRef}>
       {label && <label>{label}</label>}
       <div className="select-trigger" onClick={() => setIsOpen(!isOpen)}>
-        <span>{selectedOption ? selectedOption.label : placeholder}</span>
+        <span>{selectedOption ? (selectedText || selectedOption.label) : placeholder}</span>
         <span className="select-arrow">▼</span>
       </div>
       {isOpen && (

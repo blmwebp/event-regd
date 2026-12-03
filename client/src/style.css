@@ -102,25 +102,10 @@ li {
   padding-bottom: 8px;
 }
 .registration .phone-group {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(100px, 140px) minmax(0, 1fr);
   gap: 8px;
-  align-items: flex-end;
-}
-.registration .phone-group .field {
-  flex: 1;
-}
-.registration .phone-group .field:first-child {
-  flex: 0 0 auto;
-  min-width: 140px;
-}
-@media (max-width: 480px) {
-  .registration .phone-group {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .registration .phone-group .field:first-child {
-    min-width: 100%;
-  }
+  align-items: end;
 }
 .field {
   display: flex;
@@ -613,16 +598,6 @@ textarea:focus-visible {
   padding: clamp(20px, 4vw, 42px);
 }
 
-.registration-panel > .branding-footer {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-
-
 /* Public registration page */
 body:has(.registration) {
   background: #e8fcf8;
@@ -651,7 +626,7 @@ main:has(.registration) {
   box-shadow: 0 3px 16px rgb(8 65 76 / 7%);
 }
 
-/* Header and footer artwork touch the card edges. */
+.registration-panel > .branding-header,
 .registration-panel > .branding-footer {
   display: block;
   width: 100%;
@@ -660,11 +635,13 @@ main:has(.registration) {
   border: 0;
 }
 
+.registration-panel > .branding-header img,
 .registration-panel > .branding-footer img {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 200px;
+  max-height: min(200px, 40vw);
+  margin: 0 auto;
   border-radius: 0;
 }
 
@@ -770,13 +747,4 @@ main:has(.registration) {
   .registration .registration-panel {
     border-radius: 12px;
   }
-}
-
-.registration-panel > .branding-header > img {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 250px;
-  margin: 0;
-  border-radius: 0;
 }

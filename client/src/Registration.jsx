@@ -203,6 +203,7 @@ export default function Registration({ slug }) {
                       options={countryOptions}
                       value={dial}
                       onChange={setDial}
+                      selectedText={"+" + getCountryCallingCode(dial)}
                       placeholder="Select country"
                       searchable={true}
                     />
